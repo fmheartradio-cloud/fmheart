@@ -1,7 +1,16 @@
 import { randomBytes } from "crypto";
-import { ensureSchema, isDbConfigured } from "@/lib/db/client";
+import { ensureSchema, isDbConfigured as isTursoConfigured } from "@/lib/db/client";
+import {
+  githubDeleteDoc,
+  githubGetDoc,
+  githubListDocs,
+  githubSetDoc,
+  isGithubDocsConfigured,
+} from "@/lib/db/github-docs";
 
-export { isDbConfigured } from "@/lib/db/client";
+export function isDbConfigured(): boolean {
+  return isGithubDocsConfigured() || isTursoConfigured();
+}
 
 type JsonDoc = Record<string, unknown>;
 
@@ -49,6 +58,16 @@ function autoId(): string {
   return randomBytes(12).toString("base64url");
 }
 
+function useGithub(): boolean {
+  // Prefer Turso when configured (paid plan). GitHub docs only if explicitly set
+  // and Turso is missing, or DOCS_BACKEND=github.
+  if (process.env.DOCS_BACKEND?.trim() === "github") {
+    return isGithubDocsConfigured();
+  }
+  if (isTursoConfigured()) return false;
+  return isGithubDocsConfigured();
+}
+
 function makeDoc(col: string, id: string, data: JsonDoc | null): CompatDoc {
   const exists = data !== null;
   const payload = data || {};
@@ -64,6 +83,10 @@ function makeRef(col: string, id: string): CompatRef {
   return {
     id,
     async get() {
+      if (useGithub()) {
+        const data = await githubGetDoc(col, id);
+        return makeDoc(col, id, data);
+      }
       const db = await ensureSchema();
       const row = await db.execute({
         sql: "SELECT json FROM docs WHERE col = ? AND id = ? LIMIT 1",
@@ -74,6 +97,10 @@ function makeRef(col: string, id: string): CompatRef {
       return makeDoc(col, id, parseJson(raw));
     },
     async set(data, opts) {
+      if (useGithub()) {
+        await githubSetDoc(col, id, data, opts);
+        return;
+      }
       const db = await ensureSchema();
       let next = { ...data };
       if (opts?.merge) {
@@ -89,6 +116,10 @@ function makeRef(col: string, id: string): CompatRef {
       await this.set(data, { merge: true });
     },
     async delete() {
+      if (useGithub()) {
+        await githubDeleteDoc(col, id);
+        return;
+      }
       const db = await ensureSchema();
       await db.execute({
         sql: "DELETE FROM docs WHERE col = ? AND id = ?",
@@ -122,6 +153,30 @@ class Query {
   }
 
   async get(): Promise<QuerySnap> {
+    if (useGithub()) {
+      let items = await githubListDocs(this.col);
+      for (const filter of this.filters) {
+        items = items.filter((row) => row.data[filter.field] === filter.value);
+      }
+      if (this.order) {
+        const { field, dir } = this.order;
+        items = [...items].sort((a, b) => {
+          const av = a.data[field];
+          const bv = b.data[field];
+          if (av === bv) return 0;
+          if (av == null) return 1;
+          if (bv == null) return -1;
+          const cmp = av < bv ? -1 : 1;
+          return dir === "asc" ? cmp : -cmp;
+        });
+      }
+      if (this.limitCount && this.limitCount > 0) {
+        items = items.slice(0, this.limitCount);
+      }
+      const docs = items.map((row) => makeDoc(this.col, row.id, row.data));
+      return { empty: docs.length === 0, docs };
+    }
+
     const db = await ensureSchema();
     const args: Array<string | number | null> = [this.col];
     let sql = "SELECT id, json FROM docs WHERE col = ?";

@@ -1679,7 +1679,7 @@ export async function runNewsIngest(options?: {
   const db = getAdminDb();
   if (!db) {
     throw new Error(
-      "Turso not configured. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN on Vercel.",
+      "Docs DB not configured. Set GITHUB_DOCS_REPO (+ token for writes) or TURSO_DATABASE_URL/TURSO_AUTH_TOKEN.",
     );
   }
   const adminDb = db;

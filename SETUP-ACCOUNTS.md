@@ -10,24 +10,20 @@ CMS login: `fmheartradio@gmail.com` + `ADMIN_PASSWORD`
 
 ---
 
-## 1) Turso database (free)
+## 1) Docs store (GitHub — current default)
 
-1. https://turso.tech → **Sign up with GitHub** (card අහන්නේ නැහැ)
-2. Database create කරන්න. Name: `fmheart`
-3. Copy these two values:
+Turso free-plan **read quota** ඉක්මවුවොත් news හිස් වෙනවා. දැන් primary store එක:
+
+- Repo: `fmheartradio-cloud/fmheart-data`
+- Files: `collections/{articles,settings,...}.json`
+- Homepage reads: public raw GitHub (token ඕනේ නැහැ)
+- Writes (newsbot/admin): `GITHUB_DOCS_TOKEN` හෝ fmheart-data repo එකේ ingest Actions workflow
+
+Optional Turso (reads blocked නම් ignore වෙනවා when GitHub docs configured):
 
 ```
 TURSO_DATABASE_URL=libsql://fmheart-xxxxx.turso.io
 TURSO_AUTH_TOKEN=eyJ...
-```
-
-CLI එකෙන් නම්:
-
-```bash
-npx @tursodatabase/cli auth login
-npx @tursodatabase/cli db create fmheart
-npx @tursodatabase/cli db show fmheart --url
-npx @tursodatabase/cli db tokens create fmheart
 ```
 
 ---
